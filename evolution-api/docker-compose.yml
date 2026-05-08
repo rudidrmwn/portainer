@@ -1,0 +1,76 @@
+version: '3.3'
+ 
+services:
+  evolution-api:
+    image: evoapicloud/evolution-api:latest
+    container_name: evolution_api
+    restart: always
+    environment:
+      - SERVER_URL=${SERVER_URL}
+      - AUTHENTICATION_API_KEY=${AUTHENTICATION_API_KEY}
+      - AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES=${AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES}
+      - DATABASE_ENABLED=${DATABASE_ENABLED}
+      - DATABASE_PROVIDER=${DATABASE_PROVIDER}
+      - DATABASE_CONNECTION_URI=${DATABASE_CONNECTION_URI}
+      - CACHE_REDIS_ENABLED=${CACHE_REDIS_ENABLED}
+      - CACHE_REDIS_URI=${CACHE_REDIS_URI}
+      - CACHE_REDIS_PREFIX_KEY=${CACHE_REDIS_PREFIX_KEY}
+      - DOCKERIZED=${DOCKERIZED}
+      - DEL_INSTANCE=${DEL_INSTANCE}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy_public"
+ 
+      # Router HTTP (Redirect ke HTTPS)
+      - "traefik.http.routers.evolution-http.rule=Host(`${DOMAIN_NAME}`)"
+      - "traefik.http.routers.evolution-http.entrypoints=web"
+      - "traefik.http.routers.evolution-http.middlewares=redirect-to-https"
+      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
+ 
+      # Router HTTPS
+      - "traefik.http.routers.evolution.rule=Host(`${DOMAIN_NAME}`)"
+      - "traefik.http.routers.evolution.entrypoints=websecure"
+      # Ganti 'myresolver' dengan nama resolver di Traefik utama Anda (misal: letsencrypt)
+      - "traefik.http.routers.evolution.tls.certresolver=myresolver"
+      - "traefik.http.services.evolution.loadbalancer.server.port=8080"
+ 
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - evolution_internal 
+      - traefik_external
+ 
+  postgres:
+    image: postgres:15-alpine
+    container_name: evolution_postgres
+    restart: always
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    volumes:
+      - evolution_pgdata:/var/lib/postgresql/data
+    networks:
+      - evolution_internal
+ 
+  redis:
+    image: redis:alpine
+    container_name: evolution_redis
+    restart: always
+    volumes:
+      - evolution_redisdata:/data
+    networks:
+      - evolution_internal
+ 
+volumes:
+  evolution_pgdata:
+  evolution_redisdata:
+ 
+networks:
+  evolution_internal:
+    driver: bridge
+ 
+  traefik_external:
+    external: true
+    name: proxy_public

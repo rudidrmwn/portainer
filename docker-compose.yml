@@ -1,0 +1,57 @@
+version: '3.3'
+ 
+services:
+  traefik:
+    image: traefik:v3.0
+    container_name: traefik
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik_certs:/letsencrypt
+    networks:
+      - proxy_public
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command:
+      - "--api.dashboard=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.web.http.redirections.entryPoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entryPoint.scheme=https"
+      - "--certificatesresolvers.myresolver.acme.tlschallenge=true"
+      # VARIABLE EMAIL DISINI
+      - "--certificatesresolvers.myresolver.acme.email=${ACME_EMAIL}"
+      - "--certificatesresolvers.myresolver.acme.storage=/letsencrypt/acme.json"
+      - "--serversTransport.insecureSkipVerify=true"
+ 
+  portainer-bridge:
+    image: alpine/socat
+    container_name: portainer_bridge
+    restart: always
+    command: TCP-LISTEN:9000,fork,bind=0.0.0.0 TCP:host.docker.internal:9443
+    networks:
+      - proxy_public
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    labels:
+      - "traefik.enable=true"
+      # VARIABLE DOMAIN DISINI
+      - "traefik.http.routers.portainer.rule=Host(`${DOMAIN_PORTAINER}`)"
+      - "traefik.http.routers.portainer.entrypoints=websecure"
+      - "traefik.http.routers.portainer.tls.certresolver=myresolver"
+      - "traefik.http.services.portainer.loadbalancer.server.port=9000"
+      - "traefik.http.services.portainer.loadbalancer.server.scheme=https"
+ 
+volumes:
+  traefik_certs:
+ 
+networks:
+  proxy_public:
+    external: true
